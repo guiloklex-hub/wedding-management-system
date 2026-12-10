@@ -41,10 +41,11 @@ data class ModuleDefinition(
 )
 
 val modules = listOf(
-    ModuleDefinition(Kinds.TASK, R.string.tasks, Icons.Default.TaskAlt, listOf("TODO", "IN_PROGRESS", "DONE", "BLOCKED"), hasDate = true),
+    ModuleDefinition(Kinds.TASK, R.string.tasks, Icons.Default.TaskAlt, listOf("TODO", "IN_PROGRESS", "DONE", "BLOCKED"), hasDate = true,
+        parentKind = Kinds.VENDOR),
     ModuleDefinition(Kinds.VENDOR, R.string.vendors, Icons.Default.People, listOf("NEGOTIATION", "CONTRACTED", "FINALIZED"), hasContact = true),
     ModuleDefinition(Kinds.GUEST, R.string.guests, Icons.Default.Person, listOf("NOT_INVITED", "INVITED", "CONFIRMED", "DECLINED", "MAYBE"), hasContact = true),
-    ModuleDefinition(Kinds.VENUE, R.string.venues, Icons.Default.Hotel, hasAmount = true, hasContact = true),
+    ModuleDefinition(Kinds.VENUE, R.string.venues, Icons.Default.Hotel, hasAmount = true, hasDate = true, hasContact = true),
     ModuleDefinition(Kinds.BUDGET, R.string.budget, Icons.Default.Receipt, hasAmount = true, parentKind = Kinds.VENDOR),
     ModuleDefinition(Kinds.PAYMENT, R.string.payments, Icons.Default.CreditCard, listOf("PENDING", "PAID"), true, true, parentKind = Kinds.VENDOR),
     ModuleDefinition(Kinds.INCOME, R.string.income, Icons.Default.Payments, listOf("EXPECTED", "RECEIVED", "CANCELLED"), true, true),
@@ -52,7 +53,7 @@ val modules = listOf(
     ModuleDefinition(Kinds.GOAL, R.string.goals, Icons.Default.Flag, hasAmount = true, hasDate = true),
     ModuleDefinition(Kinds.GROUP, R.string.groups, Icons.Default.Group, hasContact = true),
     ModuleDefinition(Kinds.TAG, R.string.tags, Icons.Default.LocalOffer),
-    ModuleDefinition(Kinds.GIFT, R.string.gifts, Icons.Default.Favorite, listOf("PENDING", "RECEIVED", "THANKED", "PROCESSED"), true, parentKind = Kinds.GUEST),
+    ModuleDefinition(Kinds.GIFT, R.string.gifts, Icons.Default.Favorite, listOf("RECEIVED", "THANKED"), true, true, parentKind = Kinds.GUEST),
     ModuleDefinition(Kinds.HONEYMOON, R.string.honeymoon, Icons.Default.Flight, hasAmount = true, hasDate = true),
     ModuleDefinition(Kinds.HONEYMOON_ITEM, R.string.honeymoon_items, Icons.Default.Inventory, listOf("PLANNED", "BOOKED", "CONFIRMED", "PAID", "CANCELLED"), true, true, parentKind = Kinds.HONEYMOON),
     ModuleDefinition(Kinds.TROUSSEAU, R.string.trousseau, Icons.Default.Inventory, listOf("TO_BUY", "BOUGHT", "GIFTED"), true),
@@ -64,3 +65,16 @@ val modules = listOf(
     ModuleDefinition(Kinds.INVITATION, R.string.invitations, Icons.Default.Mail),
     ModuleDefinition(Kinds.SAVE_THE_DATE, R.string.save_the_date, Icons.Default.CalendarMonth),
 )
+
+/** Rótulo no singular para campos que escolhem um único registro do tipo. */
+@StringRes
+fun singularLabel(kind: String): Int? = when (kind) {
+    Kinds.VENDOR -> R.string.label_vendor
+    Kinds.VENUE -> R.string.label_venue
+    Kinds.GROUP -> R.string.label_group
+    Kinds.TABLE -> R.string.label_table
+    Kinds.GUEST -> R.string.label_guest
+    Kinds.GOAL -> R.string.label_goal
+    Kinds.HONEYMOON -> R.string.label_honeymoon
+    else -> null
+}

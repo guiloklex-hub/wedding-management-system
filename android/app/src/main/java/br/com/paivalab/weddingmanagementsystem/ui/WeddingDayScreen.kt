@@ -25,8 +25,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import br.com.paivalab.weddingmanagementsystem.R
+import br.com.paivalab.weddingmanagementsystem.data.ExtraFields
 import br.com.paivalab.weddingmanagementsystem.data.Kinds
 import br.com.paivalab.weddingmanagementsystem.data.PlannerRecord
 import org.json.JSONObject
@@ -38,6 +40,7 @@ fun WeddingDayScreen(
     language: String,
     onNotify: (String) -> Unit = {},
 ) {
+    val savedMessage = stringResource(R.string.msg_wedding_day_saved)
     val storedSchedule by model.daySchedule.collectAsState()
     val storedRain by model.rainPlan.collectAsState()
     val storedNotes by model.specialNotes.collectAsState()
@@ -45,7 +48,7 @@ fun WeddingDayScreen(
     var rain by remember(storedRain) { mutableStateOf(storedRain) }
     var notes by remember(storedNotes) { mutableStateOf(storedNotes) }
     val confirmed = records.filter { it.kind == Kinds.GUEST && it.status == "CONFIRMED" && it.deletedAt == null }
-    val checked = confirmed.count { runCatching { JSONObject(it.extraJson).has("checkedInAt") }.getOrDefault(false) }
+    val checked = confirmed.count { ExtraFields.has(ExtraFields.parse(it.extraJson), "checkedInAt") }
     val tables = records.filter { it.kind == Kinds.TABLE && it.deletedAt == null }.sortedBy { it.title }
     val unseated = confirmed.filter { it.seatingTableId == null }
 
@@ -57,7 +60,7 @@ fun WeddingDayScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Roteiro Operacional & Plano de Contingência", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PlannerChampagne)
+                    Text(stringResource(R.string.wedding_day_plan_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PlannerChampagne)
                     OutlinedTextField(
                         schedule,
                         { schedule = it.take(8000) },
@@ -82,7 +85,7 @@ fun WeddingDayScreen(
                     Button(
                         onClick = {
                             model.saveWeddingDay(schedule, rain, notes)
-                            onNotify("Cronograma e Plano B salvos com sucesso!")
+                            onNotify(savedMessage)
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -133,7 +136,7 @@ fun WeddingDayScreen(
             }
         }
         items(confirmed, key = { it.id }) { guest ->
-            val checkedAt = runCatching { JSONObject(guest.extraJson).optLong("checkedInAt", 0L) }.getOrDefault(0L)
+            val checkedAt = ExtraFields.instant(ExtraFields.parse(guest.extraJson), "checkedInAt") ?: 0L
             val isChecked = checkedAt > 0L
             Card(
                 colors = CardDefaults.cardColors(containerColor = PlannerSurface),
@@ -145,15 +148,14 @@ fun WeddingDayScreen(
                         Text(guest.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text("${1 + guest.plusOnesConfirmed} ${localized(R.string.seats, language)}", style = MaterialTheme.typography.bodySmall, color = PlannerMuted)
                         if (isChecked) {
-                            Text("Check-in realizado em ${formatTimestamp(checkedAt, language)}", style = MaterialTheme.typography.labelSmall, color = PlannerEmerald)
+                            Text(stringResource(R.string.checked_in_at, formatTimestamp(checkedAt, language)), style = MaterialTheme.typography.labelSmall, color = PlannerEmerald)
                         }
                     }
                     if (isChecked) {
                         StatusBadge("CONFIRMED", language)
                     } else {
                         OutlinedButton(onClick = {
-                            model.checkInGuest(guest.id)
-                            onNotify("Check-in confirmado: ${guest.title}")
+                            model.setCheckedIn(guest.id, true)
                         }) {
                             Text(localized(R.string.check_in, language))
                         }

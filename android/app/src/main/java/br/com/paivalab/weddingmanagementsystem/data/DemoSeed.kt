@@ -2,12 +2,19 @@ package br.com.paivalab.weddingmanagementsystem.data
 
 import androidx.room.withTransaction
 import java.security.MessageDigest
+import java.time.LocalDate
+import java.time.ZoneOffset
 import org.json.JSONArray
 import org.json.JSONObject
 
+const val DEMO_REQUIRES_EMPTY = "DEMO_REQUIRES_EMPTY"
+
 object DemoSeed {
-    suspend fun populate(database: PlannerDatabase, preferences: PlannerPreferences) {
+    private fun noon(day: String): Long = LocalDate.parse(day).atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+
+    suspend fun populate(database: PlannerDatabase, preferences: PlannerPreferences, blobs: BlobStore) {
         val dao = database.dao()
+        require(dao.allRecords().none { it.deletedAt == null }) { DEMO_REQUIRES_EMPTY }
         val now = System.currentTimeMillis()
 
         preferences.setLocale("pt-BR")
@@ -16,7 +23,7 @@ object DemoSeed {
         val settings = listOf(
             PlannerSetting("coupleNames", "Guilherme & Marina"),
             PlannerSetting("eventDate", "2027-05-15"),
-            PlannerSetting("pixKey", "casamento@guilhermeemarina.com.br"),
+            PlannerSetting("pixKey", "demo@exemplo.com.br"),
             PlannerSetting("pixHolderName", "Guilherme S. Paiva"),
             PlannerSetting("pixCity", "ITU"),
             PlannerSetting("contingencyPercent", "10"),
@@ -51,7 +58,7 @@ object DemoSeed {
                 phone = "+5511998881122",
                 email = "contato@fazendavilarica.com.br",
                 notes = "Espaço exclusivo para 200 convidados com capela e gerador.",
-                extraJson = JSONObject().put("rating", 5).toString(),
+                extraJson = JSONObject().put("categoryKey", "VENUE").put("rating", 5).toString(),
                 createdAt = now - 86_400_000L * 30,
                 updatedAt = now - 86_400_000L * 5,
             ),
@@ -64,7 +71,7 @@ object DemoSeed {
                 phone = "+5511997773344",
                 email = "eventos@altagastronomia.com.br",
                 notes = "Menu franco-italiano completo, ilha gastronômica e open bar premium.",
-                extraJson = JSONObject().put("rating", 5).toString(),
+                extraJson = JSONObject().put("categoryKey", "BUFFET").put("rating", 5).toString(),
                 createdAt = now - 86_400_000L * 25,
                 updatedAt = now - 86_400_000L * 4,
             ),
@@ -77,7 +84,7 @@ object DemoSeed {
                 phone = "+5511996665566",
                 email = "orcamento@floralbotanica.com.br",
                 notes = "Projeto floral clássico em tons branco, verde oliva e champagne.",
-                extraJson = JSONObject().put("rating", 4).toString(),
+                extraJson = JSONObject().put("categoryKey", "DECOR").put("rating", 4).toString(),
                 createdAt = now - 86_400_000L * 15,
                 updatedAt = now - 86_400_000L * 2,
             ),
@@ -90,7 +97,7 @@ object DemoSeed {
                 phone = "+5511995557788",
                 email = "agenda@studioluzfilme.com.br",
                 notes = "Cobertura com 3 fotógrafos, drone e same-day edit.",
-                extraJson = JSONObject().put("rating", 5).toString(),
+                extraJson = JSONObject().put("categoryKey", "PHOTO_VIDEO").put("rating", 5).toString(),
                 createdAt = now - 86_400_000L * 20,
                 updatedAt = now - 86_400_000L * 1,
             ),
@@ -103,8 +110,10 @@ object DemoSeed {
                 amountCents = 38_000_00L,
                 phone = "+5511998881122",
                 email = "visitas@fazendavilarica.com.br",
+                date = "2026-08-22",
                 notes = "Estacionamento interno para 120 carros e suíte da noiva inclusa.",
-                extraJson = JSONObject().put("address", "Rod. Dom Gabriel Paulino Bueno Couto, km 92 — Itu/SP").toString(),
+                extraJson = JSONObject().put("address", "Rod. Dom Gabriel Paulino Bueno Couto, km 92 — Itu/SP")
+                    .put("capacitySeated", 220).put("capacityStanding", 300).put("isShortlisted", true).toString(),
             ),
             PlannerRecord(
                 id = "seed-venue-2",
@@ -124,6 +133,7 @@ object DemoSeed {
                 title = "Gerador 150kVA dedicado testado e incluso",
                 status = "DONE",
                 parentId = "seed-venue-1",
+                extraJson = JSONObject().put("sortOrder", 0).put("value", "Testado na visita de agosto").toString(),
             ),
             PlannerRecord(
                 id = "seed-venue-check-2",
@@ -131,6 +141,7 @@ object DemoSeed {
                 title = "Suíte da noiva climatizada com luz natural",
                 status = "DONE",
                 parentId = "seed-venue-1",
+                extraJson = JSONObject().put("sortOrder", 1).toString(),
             ),
             PlannerRecord(
                 id = "seed-venue-check-3",
@@ -138,6 +149,7 @@ object DemoSeed {
                 title = "Vistoria técnica de iluminação cênica",
                 status = "TODO",
                 parentId = "seed-venue-1",
+                extraJson = JSONObject().put("sortOrder", 2).toString(),
             ),
             // Budgets
             PlannerRecord(
@@ -185,7 +197,7 @@ object DemoSeed {
                 date = "2026-08-15",
                 status = "PAID",
                 parentId = "seed-vendor-1",
-                extraJson = JSONObject().put("installmentNumber", 1).put("totalInstallments", 2).toString(),
+                extraJson = JSONObject().put("installmentNumber", 1).put("totalInstallments", 2).put("paidAt", noon("2026-08-14")).toString(),
             ),
             PlannerRecord(
                 id = "seed-payment-2",
@@ -206,7 +218,8 @@ object DemoSeed {
                 date = "2026-09-10",
                 status = "PAID",
                 parentId = "seed-vendor-2",
-                extraJson = JSONObject().put("installmentNumber", 1).put("totalInstallments", 3).put("method", "PIX").toString(),
+                extraJson = JSONObject().put("installmentNumber", 1).put("totalInstallments", 3).put("method", "PIX")
+                    .put("paidAt", noon("2026-09-10")).toString(),
             ),
             PlannerRecord(
                 id = "seed-payment-4",
@@ -238,28 +251,28 @@ object DemoSeed {
                 date = "2026-09-20",
                 status = "PAID",
                 parentId = "seed-vendor-4",
-                extraJson = JSONObject().put("method", "PIX").toString(),
+                extraJson = JSONObject().put("method", "PIX").put("paidAt", noon("2026-09-18")).toString(),
             ),
             // Income
             PlannerRecord(
                 id = "seed-income-1",
                 kind = Kinds.INCOME,
                 title = "Aporte Mensal do Casal — Setembro",
-                subtitle = "Poupança conjunta",
+                subtitle = "SALARY",
                 amountCents = 12_000_00L,
                 date = "2026-09-05",
                 status = "RECEIVED",
-                extraJson = JSONObject().put("frequency", "MONTHLY").put("source", "SALARY").toString(),
+                extraJson = JSONObject().put("frequency", "MONTHLY").put("receivedAt", 1_788_609_600_000L).toString(),
             ),
             PlannerRecord(
                 id = "seed-income-2",
                 kind = Kinds.INCOME,
                 title = "Presente Especial dos Pais",
-                subtitle = "Contribuição familiar",
+                subtitle = "GIFT",
                 amountCents = 30_000_00L,
                 date = "2026-10-15",
                 status = "EXPECTED",
-                extraJson = JSONObject().put("frequency", "ONE_TIME").put("source", "PARENTS").toString(),
+                extraJson = JSONObject().put("frequency", "ONE_TIME").put("givenByName", "Pais da noiva").toString(),
             ),
             // Goals & Assets
             PlannerRecord(
@@ -304,7 +317,8 @@ object DemoSeed {
                 subtitle = "Jurídico & Pagamento",
                 date = "2026-08-15",
                 status = "DONE",
-                extraJson = JSONObject().put("priority", "HIGH").toString(),
+                createdAt = noon("2026-07-01"),
+                extraJson = JSONObject().put("priority", "HIGH").put("completedAt", noon("2026-08-12")).toString(),
             ),
             PlannerRecord(
                 id = "seed-task-2",
@@ -313,6 +327,7 @@ object DemoSeed {
                 subtitle = "Buffet Alta Gastronomia",
                 date = "2026-11-20",
                 status = "IN_PROGRESS",
+                createdAt = noon("2026-07-01"),
                 extraJson = JSONObject().put("priority", "HIGH").toString(),
             ),
             PlannerRecord(
@@ -322,6 +337,7 @@ object DemoSeed {
                 subtitle = "Ateliê Floral Botânica",
                 date = "2026-12-05",
                 status = "TODO",
+                createdAt = noon("2026-07-01"),
                 extraJson = JSONObject().put("priority", "MEDIUM").toString(),
             ),
             PlannerRecord(
@@ -331,6 +347,7 @@ object DemoSeed {
                 subtitle = "Comunicação",
                 date = "2026-10-10",
                 status = "TODO",
+                createdAt = noon("2026-07-01"),
                 extraJson = JSONObject().put("priority", "HIGH").toString(),
             ),
             // Groups, Tags, Tables, Guests
@@ -475,6 +492,7 @@ object DemoSeed {
                 amountCents = 2_500_00L,
                 status = "RECEIVED",
                 parentId = "seed-guest-1",
+                extraJson = """{"type":"CASH","isHoneymoonShare":true}""",
             ),
             PlannerRecord(
                 id = "seed-gift-2",
@@ -484,58 +502,75 @@ object DemoSeed {
                 amountCents = 4_200_00L,
                 status = "THANKED",
                 parentId = "seed-guest-3",
+                extraJson = """{"type":"ITEM","thankedAt":$now}""",
             ),
             // Honeymoon & Items
             PlannerRecord(
                 id = "seed-honeymoon-1",
                 kind = Kinds.HONEYMOON,
-                title = "Roteiro Romântico: Toscana, Florença & Costa Amalfitana",
-                subtitle = "14 dias na Itália (Maio/2027)",
+                title = "Toscana, Florença e Costa Amalfitana",
                 amountCents = 45_000_00L,
                 date = "2027-05-17",
+                notes = "14 dias na Itália. Seguro viagem e passaporte em dia antes de março.",
+                extraJson = JSONObject().put("endDate", "2027-05-31").put("currency", "BRL").toString(),
             ),
             PlannerRecord(
                 id = "seed-honeymoon-item-1",
                 kind = Kinds.HONEYMOON_ITEM,
-                title = "Passagens Aéreas São Paulo ↔ Roma (Executiva)",
-                subtitle = "Voo direto",
+                title = "Passagens São Paulo ↔ Roma (executiva)",
                 amountCents = 18_500_00L,
                 date = "2027-05-17",
                 status = "PAID",
                 parentId = "seed-honeymoon-1",
-                extraJson = JSONObject().put("itemKind", "FLIGHT").put("confirmationNumber", "LA-99482BR").toString(),
+                extraJson = JSONObject().put("kind", "FLIGHT").put("vendor", "LATAM").put("confirmationNumber", "LA-99482BR")
+                    .put("endAt", "2027-05-31").put("currency", "BRL").toString(),
             ),
             PlannerRecord(
                 id = "seed-honeymoon-item-2",
                 kind = Kinds.HONEYMOON_ITEM,
-                title = "Hotel Boutique Villa Cora — Florença (5 noites)",
-                subtitle = "Suíte com vista para os jardins",
-                amountCents = 14_200_00L,
+                title = "Hotel Villa Cora — Florença (5 noites)",
+                amountCents = 2_400_00L,
                 date = "2027-05-18",
                 status = "BOOKED",
                 parentId = "seed-honeymoon-1",
-                extraJson = JSONObject().put("itemKind", "HOTEL").put("confirmationNumber", "VC-7721IT").toString(),
+                extraJson = JSONObject().put("kind", "HOTEL").put("vendor", "Villa Cora").put("confirmationNumber", "VC-7721IT")
+                    .put("endAt", "2027-05-23").put("currency", "EUR").toString(),
+            ),
+            PlannerRecord(
+                id = "seed-honeymoon-item-3",
+                kind = Kinds.HONEYMOON_ITEM,
+                title = "Renovar passaporte da noiva",
+                status = "PLANNED",
+                parentId = "seed-honeymoon-1",
+                extraJson = JSONObject().put("kind", "DOCUMENT").put("currency", "BRL").toString(),
             ),
             // Trousseau
             PlannerRecord(
                 id = "seed-trousseau-1",
                 kind = Kinds.TROUSSEAU,
-                title = "Jogo de Lençol Algodão Egípcio 600 Fios King",
-                subtitle = "Quarto Principal",
+                title = "Jogo de lençol algodão egípcio 600 fios king",
                 estimatedCents = 2_100_00L,
                 amountCents = 1_890_00L,
                 status = "BOUGHT",
-                extraJson = JSONObject().put("room", "Quarto").put("priority", "MUST_HAVE").put("store", "Trousseau Iguatemi").toString(),
+                extraJson = JSONObject().put("room", "BEDROOM").put("priority", "ESSENTIAL").put("store", "Trousseau Iguatemi").toString(),
             ),
             PlannerRecord(
                 id = "seed-trousseau-2",
                 kind = Kinds.TROUSSEAU,
-                title = "Conjunto de Panelas Inox Fundo Triplo 9 Peças",
-                subtitle = "Cozinha Gourmet",
+                title = "Conjunto de panelas inox fundo triplo 9 peças",
                 estimatedCents = 2_600_00L,
                 amountCents = 2_450_00L,
                 status = "GIFTED",
-                extraJson = JSONObject().put("room", "Cozinha").put("priority", "MUST_HAVE").put("store", "Zwilling / Fast Shop").toString(),
+                extraJson = JSONObject().put("room", "KITCHEN").put("priority", "ESSENTIAL").put("store", "Fast Shop").toString(),
+            ),
+            PlannerRecord(
+                id = "seed-trousseau-3",
+                kind = Kinds.TROUSSEAU,
+                title = "Máquina de café espresso",
+                estimatedCents = 3_200_00L,
+                status = "TO_BUY",
+                extraJson = JSONObject().put("room", "KITCHEN").put("priority", "LUXURY").put("store", "Loja do Café")
+                    .put("link", "https://example.com/cafeteira").toString(),
             ),
             // Contracts, Contacts, Notes, Invitations, Save the Date
             PlannerRecord(
@@ -586,7 +621,7 @@ object DemoSeed {
         val file = PlannerFile(
             id = "seed-file-1",
             recordId = "seed-contract-1",
-            kind = "ATTACHMENT",
+            kind = "CONTRACT",
             fileName = "Contrato-Fazenda-Vila-Rica-2027.pdf",
             mimeType = "application/pdf",
             byteSize = pdfBytes.size.toLong(),
@@ -594,11 +629,11 @@ object DemoSeed {
             createdAt = now - 86_400_000L * 10,
         )
 
+        blobs.write(file.id, pdfBytes)
         database.withTransaction {
             dao.saveSettings(settings)
-            dao.saveRecords(records)
+            dao.saveRecords(records.map(WebValues::normalize))
             dao.saveFile(file)
-            dao.saveBlob(PlannerBlob(file.id, pdfBytes))
             dao.addAudit(
                 PlannerAudit(
                     id = "seed-audit-1",

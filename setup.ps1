@@ -117,7 +117,7 @@ if ($SkipDeps) {
 
 # 5. Prisma — sync schema (sem dropar dados)
 Write-Info "Sincronizando banco (prisma db push)..."
-npx prisma db push --skip-generate
+npx prisma db push
 if ($LASTEXITCODE -ne 0) { Write-Fail "prisma db push falhou." }
 Write-Ok "Schema aplicado."
 

@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // Coverage reports geram HTML/JS auxiliares com lint próprio.
     "coverage/**",
     "android/**/build/**",
+    // Prisma Client gerado por `prisma generate`.
+    "src/generated/**",
   ]),
 ]);
 

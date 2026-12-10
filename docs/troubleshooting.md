@@ -64,7 +64,7 @@ Algum outro processo está com o banco aberto. Geralmente:
 Você editou `schema.prisma` e esqueceu de aplicar. Rode:
 
 ```bash
-npx prisma db push --skip-generate
+npx prisma db push
 npx prisma generate
 ```
 
@@ -134,10 +134,9 @@ chama `formData.set("redirectTo", ...)` antes do `signIn`.
 Sem SMTP configurado? Você pode resetar via banco:
 
 ```bash
-node -e "
-const bcrypt = require('bcryptjs');
-const { PrismaClient } = require('@prisma/client');
-const p = new PrismaClient();
+npx tsx --env-file=.env -e "
+import bcrypt from 'bcryptjs';
+import { prisma as p } from './src/lib/prisma';
 (async () => {
   const hash = await bcrypt.hash('novaSenhaForte', 10);
   await p.user.update({ where: { email: 'admin@admin.com' }, data: { password: hash, mustChangePassword: true } });
@@ -163,9 +162,8 @@ const p = new PrismaClient();
 Limpe `onboardingCompletedAt`:
 
 ```bash
-node -e "
-const { PrismaClient } = require('@prisma/client');
-const p = new PrismaClient();
+npx tsx --env-file=.env -e "
+import { prisma as p } from './src/lib/prisma';
 (async () => {
   await p.eventSettings.update({ where: { id: 'singleton' }, data: { onboardingCompletedAt: null } });
   process.exit(0);
@@ -250,9 +248,16 @@ para sentir a velocidade real.
 
 ## Build / Deploy
 
-### `Module not found: Can't resolve '@prisma/client'`
+### `Module not found: Can't resolve '@/generated/prisma/client'`
 
-Rode `npx prisma generate` para gerar o client.
+O client do Prisma 7 é gerado em `src/generated/prisma` (fora do git). Rode
+`npx prisma generate` depois de clonar ou de `npm install`.
+
+### Banco vazio ou "tabela não existe" depois de atualizar para o Prisma 7
+
+`DATABASE_URL="file:./dev.db"` continua sendo resolvido a partir da pasta
+`prisma/` (veja `src/lib/database-url.ts`). Se você usa outro caminho
+relativo, confira se ele aponta para o mesmo arquivo de antes.
 
 ### `Type error: Cannot find module ...`
 

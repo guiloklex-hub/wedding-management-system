@@ -1,4 +1,4 @@
-import type { Vendor, BudgetItem, Payment, Asset } from "@prisma/client";
+import type { Vendor, BudgetItem, Payment, Asset } from "@/generated/prisma/client";
 import type { Role } from "@/lib/permissions";
 import type { Locale } from "@/i18n/config";
 

@@ -17,9 +17,10 @@ algumas centenas de registros).
 
 ```bash
 # Aplicar mudanças do schema (sem dropar dados)
-npx prisma db push --skip-generate
+npx prisma db push
 
-# Regerar o client TypeScript
+# Regerar o client TypeScript (em src/generated/prisma; no Prisma 7 o
+# db push não faz isso sozinho)
 npx prisma generate
 
 # Atalho npm que faz os dois
@@ -138,19 +139,25 @@ sqlite> SELECT id, name, email, role FROM User;
 sqlite> .exit
 ```
 
-### A partir do Node (REPL)
+### A partir do Node
+
+O Prisma 7 não carrega o `.env` sozinho nem tem client em `@prisma/client`;
+use o singleton do projeto via `tsx`, passando o `.env`:
 
 ```bash
-node
-> const { PrismaClient } = require('@prisma/client');
-> const p = new PrismaClient();
-> await p.eventSettings.findUnique({ where: { id: 'singleton' } });
+npx tsx --env-file=.env -e "
+import { prisma } from './src/lib/prisma';
+(async () => {
+  console.log(await prisma.eventSettings.findUnique({ where: { id: 'singleton' } }));
+  await prisma.\$disconnect();
+})();
+"
 ```
 
 ## Alterando o schema
 
 1. Edite `prisma/schema.prisma`.
-2. Rode `npx prisma db push --skip-generate`.
+2. Rode `npx prisma db push`.
 3. Rode `npx prisma generate`.
 4. Atualize código que use o modelo alterado.
 5. **Atualize a doc:** este arquivo + [modulos.md](modulos.md) se for

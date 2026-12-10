@@ -1,4 +1,6 @@
-import { PrismaClient } from "@prisma/client";
+import { PrismaLibSql } from "@prisma/adapter-libsql";
+import { PrismaClient } from "@/generated/prisma/client";
+import { databaseUrl } from "./database-url";
 import { assertPortableReady } from "./portable-maintenance";
 
 const SOFT_DELETE_MODELS = new Set<string>([
@@ -34,7 +36,10 @@ function injectDeletedAtFilter<T extends Record<string, unknown> | undefined>(wh
 }
 
 function createExtendedClient() {
-  const base = new PrismaClient().$extends({
+  // unixepoch-ms mantém DateTime como inteiro em milissegundos, o formato que
+  // o Prisma 6 gravava; ISO misturado quebraria ordenação e filtros por data.
+  const adapter = new PrismaLibSql({ url: databaseUrl() }, { timestampFormat: "unixepoch-ms" });
+  const base = new PrismaClient({ adapter }).$extends({
     name: "portableMaintenance",
     query: {
       $allModels: {

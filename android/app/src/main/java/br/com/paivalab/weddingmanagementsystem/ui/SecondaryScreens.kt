@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,6 +36,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +46,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import br.com.paivalab.weddingmanagementsystem.data.ExtraFields
 import androidx.compose.ui.unit.dp
 import br.com.paivalab.weddingmanagementsystem.R
 import br.com.paivalab.weddingmanagementsystem.data.FinanceRules
@@ -57,14 +65,18 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 import org.json.JSONObject
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VendorCompareScreen(records: List<PlannerRecord>, language: String, currency: String) {
     val active = records.filter { it.deletedAt == null }
     val vendors = active.filter { it.kind == Kinds.VENDOR }
         .sortedWith(compareBy({ it.subtitle.lowercase() }, { it.title.lowercase() }))
-    val totalPlanned = active.filter { it.kind == Kinds.BUDGET }.sumOf { it.estimatedCents ?: 0L }
-    val totalActual = active.filter { it.kind == Kinds.BUDGET }.sumOf { it.amountCents ?: 0L }
+    val totalPlanned = FinanceRules.budgetEstimated(active)
+    val totalActual = FinanceRules.budgetActual(active)
     val totalDiff = totalActual - totalPlanned
+    // Como na web: escolha de 2 a 4 fornecedores; sem escolha, todos aparecem.
+    var selected by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val shown = if (selected.size >= 2) vendors.filter { it.id in selected } else vendors
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -89,22 +101,38 @@ fun VendorCompareScreen(records: List<PlannerRecord>, language: String, currency
                             )
                         }
                     }
-                    val diffLabel = if (totalDiff <= 0L) "Economia acumulada: ${localizedCurrency(-totalDiff, currency, language)}"
-                    else "Excedente sobre o estimado: +${localizedCurrency(totalDiff, currency, language)}"
+                    val diffLabel = if (totalDiff <= 0L) stringResource(R.string.compare_saving_total, localizedCurrency(-totalDiff, currency, language))
+                    else stringResource(R.string.compare_overrun_total, localizedCurrency(totalDiff, currency, language))
                     InfoBadge(diffLabel, if (totalDiff <= 0L) PlannerEmerald else PlannerRose)
                 }
             }
         }
+        if (vendors.size > 2) item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.compare_pick, selected.size), style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    vendors.forEach { vendor ->
+                        val checked = vendor.id in selected
+                        FilterChip(
+                            selected = checked,
+                            enabled = checked || selected.size < 4,
+                            onClick = { selected = if (checked) selected - vendor.id else selected + vendor.id },
+                            label = { Text(vendor.title) },
+                        )
+                    }
+                }
+            }
+        }
         if (vendors.isEmpty()) item { Text(localized(R.string.empty, language)) }
-        items(vendors.size) { index ->
-            val vendor = vendors[index]
+        items(shown.size) { index ->
+            val vendor = shown[index]
             val budgets = active.filter { it.kind == Kinds.BUDGET && it.parentId == vendor.id }
             val payments = active.filter { it.kind == Kinds.PAYMENT && it.parentId == vendor.id }
-            val planned = budgets.sumOf { it.estimatedCents ?: 0L }
-            val actual = budgets.sumOf { it.amountCents ?: 0L }
+            val planned = FinanceRules.budgetEstimated(budgets)
+            val actual = FinanceRules.budgetActual(budgets)
             val paid = payments.filter { it.status == "PAID" }.sumOf { it.amountCents ?: 0L }
             val diff = actual - planned
-            val rating = runCatching { JSONObject(vendor.extraJson).optInt("rating", 0) }.getOrDefault(0)
+            val rating = ExtraFields.int(ExtraFields.parse(vendor.extraJson), "rating") ?: 0
             val paidRatio = if (actual <= 0L) 0f else (paid.toFloat() / actual.toFloat()).coerceIn(0f, 1f)
 
             Card(
@@ -121,8 +149,9 @@ fun VendorCompareScreen(records: List<PlannerRecord>, language: String, currency
                         if (vendor.status.isNotBlank()) StatusBadge(vendor.status, language)
                     }
                     if (rating in 1..5) {
-                        val stars = "★".repeat(rating) + "☆".repeat(5 - rating)
-                        Text("$stars  ($rating/5)", color = PlannerChampagne, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        val ratingDescription = stringResource(R.string.rating_value, rating)
+                        Text("★".repeat(rating) + "☆".repeat(5 - rating), color = PlannerChampagne, style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium, modifier = Modifier.semantics { contentDescription = ratingDescription })
                     }
                     HorizontalDivider(color = PlannerBorder)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -145,19 +174,28 @@ fun VendorCompareScreen(records: List<PlannerRecord>, language: String, currency
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         val deltaText = when {
-                            planned == 0L && actual == 0L -> "Sem orçamento vinculado"
-                            diff < 0L -> "Economia: -${localizedCurrency(-diff, currency, language)}"
-                            diff > 0L -> "Acima: +${localizedCurrency(diff, currency, language)}"
-                            else -> "Dentro da meta"
+                            planned == 0L && actual == 0L -> stringResource(R.string.compare_no_budget)
+                            diff < 0L -> stringResource(R.string.summary_saving, localizedCurrency(-diff, currency, language))
+                            diff > 0L -> stringResource(R.string.summary_overrun, localizedCurrency(diff, currency, language))
+                            else -> stringResource(R.string.compare_on_target)
                         }
                         InfoBadge(deltaText, if (diff <= 0L) PlannerEmerald else PlannerRose)
-                        Text("${(paidRatio * 100).roundToInt()}% quitado", style = MaterialTheme.typography.labelSmall, color = PlannerMuted)
+                        Text(stringResource(R.string.percent_paid, (paidRatio * 100).roundToInt()), style = MaterialTheme.typography.labelSmall, color = PlannerMuted)
                     }
-                    Canvas(Modifier.fillMaxWidth().height(8.dp)) {
-                        val radius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-                        drawRoundRect(Color(0xFF27272A), cornerRadius = radius)
-                        drawRoundRect(PlannerEmerald, size = Size(size.width * paidRatio, size.height), cornerRadius = radius)
+                    PlannerProgressBar(paidRatio, PlannerEmerald, 8.dp)
+                    val extra = ExtraFields.parse(vendor.extraJson)
+                    Text(stringResource(R.string.compare_balance, localizedCurrency(actual - paid, currency, language)),
+                        style = MaterialTheme.typography.bodySmall)
+                    ExtraFields.text(extra, "indicatedBy").takeIf { it.isNotBlank() }?.let {
+                        Text("${stringResource(R.string.indicated_by)}: $it", style = MaterialTheme.typography.bodySmall, color = PlannerMuted)
                     }
+                    ExtraFields.text(extra, "tags").takeIf { it.isNotBlank() }?.let {
+                        Text("${stringResource(R.string.tags)}: $it", style = MaterialTheme.typography.bodySmall, color = PlannerMuted)
+                    }
+                    val children = active.filter { it.parentId == vendor.id }
+                    Text(stringResource(R.string.compare_counts, children.count { it.kind == Kinds.CONTACT },
+                        children.count { it.kind == Kinds.VENDOR_NOTE }, children.count { it.kind == Kinds.CONTRACT }),
+                        style = MaterialTheme.typography.labelSmall, color = PlannerMuted)
                 }
             }
         }
@@ -190,6 +228,25 @@ fun SettingsScreen(
     var pixHolder by remember(storedPixHolder) { mutableStateOf(storedPixHolder) }
     var pixCity by remember(storedPixCity) { mutableStateOf(storedPixCity) }
     var showPixDialog by remember { mutableStateOf(false) }
+    val savedEventMessage = stringResource(R.string.msg_event_saved)
+    val savedPixMessage = stringResource(R.string.msg_pix_saved)
+    var confirmDemo by remember { mutableStateOf(false) }
+    val records by model.records.collectAsState()
+
+    if (confirmDemo) {
+        AlertDialog(
+            onDismissRequest = { confirmDemo = false },
+            text = { Text(localized(R.string.demo_seed_confirm, language)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDemo = false
+                    onLoadDemoSeed()
+                    onNotify(localizedText(context, R.string.demo_seed_loaded, language))
+                }) { Text(localized(R.string.demo_seed_button, language)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDemo = false }) { Text(localized(R.string.cancel, language)) } },
+        )
+    }
 
     if (showPixDialog && activity != null) {
         PixQrDialog(
@@ -197,6 +254,7 @@ fun SettingsScreen(
             pixKey = pixKey,
             pixHolderName = pixHolder,
             pixCity = pixCity,
+            language = language,
             onDismiss = { showPixDialog = false },
             onNotify = onNotify,
         )
@@ -220,7 +278,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = contingencyText,
                         onValueChange = { contingencyText = it.filter { ch -> ch.isDigit() }.take(2) },
-                        label = { Text("Reserva de contingência recomendada (%)") },
+                        label = { Text(stringResource(R.string.contingency_percent)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
@@ -231,7 +289,7 @@ fun SettingsScreen(
                             val pct = contingencyText.toIntOrNull()?.coerceIn(0, 50) ?: 10
                             date = normalized
                             model.saveEvent(names, normalized, pct)
-                            onNotify("Dados do casamento e contingência ($pct%) salvos!")
+                            onNotify(savedEventMessage)
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(localized(R.string.save, language)) }
@@ -245,23 +303,23 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Pix EMV (Copia e Cola + QR Code)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PlannerChampagne)
+                    Text(stringResource(R.string.pix_settings_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PlannerChampagne)
                     OutlinedTextField(pixKey, { pixKey = it.take(120) }, label = { Text(localized(R.string.pix_key, language)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(pixHolder, { pixHolder = it.take(120) }, label = { Text(localized(R.string.pix_holder, language)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(pixCity, { pixCity = it.take(40) }, label = { Text("Cidade do titular (para BR Code EMV)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(pixCity, { pixCity = it.take(40) }, label = { Text(stringResource(R.string.pix_city)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Text(localized(R.string.pix_manual_warning, language), color = PlannerMuted, style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
                                 model.savePix(pixKey, pixHolder, pixCity)
-                                onNotify("Configuração Pix EMV salva!")
+                                onNotify(savedPixMessage)
                             },
                             modifier = Modifier.weight(1f),
                         ) { Text(localized(R.string.save, language)) }
                         OutlinedButton(
                             onClick = { showPixDialog = true },
                             modifier = Modifier.weight(1f),
-                        ) { Text("Ver QR Code") }
+                        ) { Text(stringResource(R.string.view_qr_code)) }
                     }
                 }
             }
@@ -275,15 +333,23 @@ fun SettingsScreen(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(localized(R.string.language, language), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("pt-BR" to "Português (BR)", "en" to "English", "es" to "Español").forEach { (option, label) ->
+                        languageOptions.forEach { (option, label) ->
                             FilterChip(selected = language == option, onClick = { model.setLocale(option) }, label = { Text(label) })
                         }
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(localized(R.string.currency, language), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("BRL" to "R$ (BRL)", "USD" to "US$ (USD)", "EUR" to "€ (EUR)").forEach { (option, label) ->
+                        currencyOptions.forEach { (option, label) ->
                             FilterChip(selected = currency == option, onClick = { model.setCurrency(option) }, label = { Text(label) })
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    val themeMode by model.themeMode.collectAsState()
+                    Text(localized(R.string.theme, language), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("system" to R.string.theme_system, "light" to R.string.theme_light, "dark" to R.string.theme_dark).forEach { (option, label) ->
+                            FilterChip(selected = themeMode == option, onClick = { model.setThemeMode(option) }, label = { Text(localized(label, language)) })
                         }
                     }
                 }
@@ -296,7 +362,7 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Segurança, Backup & Dados", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PlannerChampagne)
+                    Text(stringResource(R.string.settings_security_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PlannerChampagne)
                     Button(onClick = { navigate("backup") }, modifier = Modifier.fillMaxWidth()) {
                         Text(localized(R.string.backup, language))
                     }
@@ -306,252 +372,10 @@ fun SettingsScreen(
                     OutlinedButton(onClick = { authenticate(null) }, modifier = Modifier.fillMaxWidth()) {
                         Text(localized(R.string.unlock_button, language))
                     }
-                    OutlinedButton(
-                        onClick = {
-                            onLoadDemoSeed()
-                            onNotify("Dados de demonstração (Seed) recarregados!")
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Recarregar dados de demonstração (Seed)")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun InsightsScreen(
-    records: List<PlannerRecord>,
-    language: String,
-    currency: String,
-    eventDate: String,
-    contingencyPercent: Int = 10,
-    onNavigateSection: (String) -> Unit = {},
-) {
-    val context = LocalContext.current
-    var reportError by remember { mutableStateOf(false) }
-    val headers = listOf(R.string.report_type, R.string.title, R.string.amount, R.string.report_estimated,
-        R.string.date, R.string.status, R.string.notes).map { localized(it, language) }
-    val kindNames = modules.associate { it.kind to localized(it.title, language) }
-    val reportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) reportError = runCatching {
-            context.contentResolver.openOutputStream(uri, "w")?.use { output ->
-                output.write(ReportExport.generate(records, headers, kindNames))
-            } ?: error("Destino indisponível")
-        }.isFailure
-    }
-    val active = records.filter { it.deletedAt == null }
-    val expected = active.filter { it.kind == Kinds.BUDGET }.sumOf { it.estimatedCents ?: it.amountCents ?: 0L }
-    val actualTotal = active.filter { it.kind == Kinds.BUDGET }.sumOf { it.amountCents ?: it.estimatedCents ?: 0L }
-    val contingencyCents = (expected * contingencyPercent) / 100L
-    val contracted = active.count { it.kind == Kinds.VENDOR && it.status in setOf("CONTRACTED", "FINALIZED") }
-    val vendors = active.count { it.kind == Kinds.VENDOR }
-    val negotiationCount = active.count { it.kind == Kinds.VENDOR && it.status == "NEGOTIATION" }
-    val contractedOnlyCount = active.count { it.kind == Kinds.VENDOR && it.status == "CONTRACTED" }
-    val finalizedCount = active.count { it.kind == Kinds.VENDOR && it.status == "FINALIZED" }
-    val paymentTotal = active.count { it.kind == Kinds.PAYMENT }
-    val paid = active.count { it.kind == Kinds.PAYMENT && it.status == "PAID" }
-    val paidCents = active.filter { it.kind == Kinds.PAYMENT && it.status == "PAID" }.sumOf { it.amountCents ?: 0L }
-    val tasks = active.count { it.kind == Kinds.TASK }
-    val done = active.count { it.kind == Kinds.TASK && it.status == "DONE" }
-    val bars = listOf(
-        Triple(localized(R.string.vendors, language), contracted, vendors),
-        Triple(localized(R.string.payments, language), paid, paymentTotal),
-        Triple(localized(R.string.tasks, language), done, tasks),
-    )
-    val today = LocalDate.now()
-    val wedding = runCatching { LocalDate.parse(eventDate) }.getOrNull()
-    val daysToEvent = wedding?.let { ChronoUnit.DAYS.between(today, it) }
-    val cashflow = wedding?.let { FinanceRules.monthlyCashflow(active, it, today) }.orEmpty()
-    val budgetItems = active.filter { it.kind == Kinds.BUDGET }
-    val contractedIds = active.filter { it.kind == Kinds.VENDOR && it.status in setOf("CONTRACTED", "FINALIZED") }.map { it.id }.toSet()
-    val score = wedding?.let {
-        FinanceRules.healthScore(expected, budgetItems.filter { item -> item.parentId in contractedIds }.sumOf { item -> item.amountCents ?: item.estimatedCents ?: 0 },
-            paidCents, active.filter { item -> item.kind == Kinds.ASSET }.sumOf { item -> item.amountCents ?: 0 },
-            ChronoUnit.DAYS.between(today, it), tasks, done,
-            active.count { item -> item.kind == Kinds.TASK && item.status != "DONE" && item.date?.let { date -> date < today.toString() } == true },
-            cashflow.minOfOrNull { point -> point.endingCents } ?: 0)
-    }
-    val riskAlerts = remember(active, cashflow, daysToEvent, currency, language) {
-        RiskRadar.compute(active, cashflow, daysToEvent, { cents -> localizedCurrency(cents, currency, language) }, today)
-    }
-    val demographics = remember(active) { GuestDemographics.analyze(active) }
-
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = PlannerSurface),
-                border = BorderStroke(1.dp, PlannerChampagne.copy(alpha = 0.28f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(localized(R.string.total_budget, language), color = PlannerMuted, style = MaterialTheme.typography.labelLarge)
-                        InfoBadge("Contingência ($contingencyPercent%): ${localizedCurrency(contingencyCents, currency, language)}", PlannerChampagne)
-                    }
-                    Text(
-                        localizedCurrency(expected, currency, language),
-                        color = PlannerChampagne,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${localized(R.string.budget_actual, language)}: ${localizedCurrency(actualTotal, currency, language)}", style = MaterialTheme.typography.bodySmall, color = PlannerMuted)
-                        Text("${localized(R.string.total_paid, language)}: ${localizedCurrency(paidCents, currency, language)}", style = MaterialTheme.typography.bodySmall, color = PlannerEmerald, fontWeight = FontWeight.SemiBold)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Button(onClick = { reportFile.launch("wedding-report-${LocalDate.now()}.csv") }, modifier = Modifier.fillMaxWidth()) {
-                        Text(localized(R.string.export_report, language))
-                    }
-                }
-            }
-        }
-        if (reportError) item { Text(localized(R.string.error_generic, language), color = MaterialTheme.colorScheme.error) }
-        if (score != null) item {
-            val scoreColor = when {
-                score >= 80 -> PlannerEmerald
-                score >= 60 -> PlannerChampagne
-                else -> PlannerRose
-            }
-            Card(
-                colors = CardDefaults.cardColors(containerColor = PlannerSurface),
-                border = BorderStroke(1.dp, scoreColor.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(Modifier.padding(18.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(localized(R.string.health_score, language), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        val statusDesc = when {
-                            score >= 80 -> "Excelente equilíbrio financeiro e operacional"
-                            score >= 60 -> "Planejamento saudável — atenção às próximas parcelas"
-                            else -> "Atenção ao fluxo de caixa e tarefas pendentes"
+                    if (records.isEmpty()) {
+                        OutlinedButton(onClick = { confirmDemo = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text(localized(R.string.demo_seed_button, language))
                         }
-                        Text(statusDesc, style = MaterialTheme.typography.bodySmall, color = PlannerMuted)
-                    }
-                    Text("$score / 100", color = scoreColor, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        if (riskAlerts.isNotEmpty()) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = PlannerSurface),
-                    border = BorderStroke(1.dp, PlannerRose.copy(alpha = 0.40f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("⚠️ Radar de Riscos & Alertas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PlannerRose)
-                            InfoBadge("${riskAlerts.size} alerta(s)", PlannerRose)
-                        }
-                        riskAlerts.forEach { alert ->
-                            val accent = if (alert.severity == "HIGH") PlannerRose else PlannerChampagne
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFF1E191D)),
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
-                                modifier = Modifier.fillMaxWidth().clickable { onNavigateSection(alert.targetSection) },
-                            ) {
-                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(alert.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = accent)
-                                    Text(alert.body, style = MaterialTheme.typography.bodySmall, color = PlannerMuted)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = PlannerSurface),
-                border = BorderStroke(1.dp, PlannerBorder),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Funil de Fornecedores & Mapa do Buffet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PlannerChampagne)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        InfoBadge("Negociação: $negotiationCount", PlannerChampagne)
-                        InfoBadge("Contratados: $contractedOnlyCount", PlannerEmerald)
-                        InfoBadge("Finalizados: $finalizedCount", PlannerEmerald)
-                    }
-                    HorizontalDivider(color = PlannerBorder)
-                    Text("Demografia de Convidados & Restrições Alimentares", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        InfoBadge("Confirmados: ${demographics.confirmedSeats} lugares", PlannerEmerald)
-                        InfoBadge("Lado Noiva: ${demographics.brideSideCount}", PlannerRose)
-                        InfoBadge("Lado Noivo: ${demographics.groomSideCount}", PlannerChampagne)
-                        if (demographics.bothSideCount > 0) InfoBadge("Ambos: ${demographics.bothSideCount}", PlannerMuted)
-                        if (demographics.vipCount > 0) InfoBadge("VIPs: ${demographics.vipCount}", PlannerChampagne)
-                        if (demographics.padrinhosCount > 0) InfoBadge("Padrinhos: ${demographics.padrinhosCount}", PlannerEmerald)
-                        if (demographics.childrenCount > 0) InfoBadge("Crianças: ${demographics.childrenCount}", PlannerMuted)
-                    }
-                    if (demographics.dietaryItems.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Restrições Alimentares para o Buffet (${demographics.dietaryItems.size}):", style = MaterialTheme.typography.labelSmall, color = PlannerChampagne)
-                            demographics.dietaryItems.forEach { (guestName, restriction) ->
-                                Text("🍽️ $guestName — $restriction", style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        items(bars.size) { index ->
-            val (label, current, total) = bars[index]
-            val ratio = if (total <= 0) 0f else (current.toFloat() / total).coerceIn(0f, 1f)
-            val pct = (ratio * 100).roundToInt()
-            val barColor = when {
-                ratio >= 0.75f -> PlannerEmerald
-                ratio >= 0.40f -> PlannerChampagne
-                else -> PlannerRose
-            }
-            Card(
-                colors = CardDefaults.cardColors(containerColor = PlannerSurface),
-                border = BorderStroke(1.dp, PlannerBorder),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("$label · $current de $total", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        InfoBadge("$pct%", barColor)
-                    }
-                    Canvas(Modifier.fillMaxWidth().height(10.dp)) {
-                        val radius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
-                        drawRoundRect(Color(0xFF27272A), cornerRadius = radius)
-                        drawRoundRect(barColor, size = Size(size.width * ratio, size.height), cornerRadius = radius)
-                    }
-                }
-            }
-        }
-        if (cashflow.isNotEmpty()) item {
-            Text(localized(R.string.cashflow, language), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        }
-        items(cashflow.size) { index ->
-            val point = cashflow[index]
-            Card(
-                colors = CardDefaults.cardColors(containerColor = PlannerSurface),
-                border = BorderStroke(1.dp, if (point.negative) PlannerRose.copy(alpha = 0.4f) else PlannerBorder),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(formatYearMonth(point.month.toString(), language), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            localizedCurrency(point.endingCents, currency, language),
-                            color = if (point.negative) Color(0xFFF87171) else PlannerEmerald,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Entradas: +${localizedCurrency(point.incomeCents, currency, language)}", style = MaterialTheme.typography.bodySmall, color = PlannerEmerald)
-                        Text("Saídas: -${localizedCurrency(point.outflowCents, currency, language)}", style = MaterialTheme.typography.bodySmall, color = PlannerRose)
                     }
                 }
             }
@@ -565,11 +389,35 @@ fun HelpScreen(language: String) {
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = PlannerSurface),
+                border = BorderStroke(1.dp, PlannerBorder),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(localized(R.string.help_mobile_details_title, language), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PlannerChampagne)
+                    Text(localized(R.string.help_mobile_details_body, language), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = PlannerSurface),
+                border = BorderStroke(1.dp, PlannerBorder),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(localized(R.string.help_mobile_share_title, language), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PlannerRose)
+                    Text(localized(R.string.help_mobile_share_body, language), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = PlannerSurface),
                 border = BorderStroke(1.dp, PlannerChampagne.copy(alpha = 0.28f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("100% Privado & Offline no seu Smartphone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PlannerChampagne)
+                    Text(stringResource(R.string.help_private_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PlannerChampagne)
                     Text(localized(R.string.help_body, language), style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -581,7 +429,7 @@ fun HelpScreen(language: String) {
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Convites, RSVP & WhatsApp", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PlannerRose)
+                    Text(stringResource(R.string.help_invites_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PlannerRose)
                     Text(localized(R.string.web_rsvp_warning, language), style = MaterialTheme.typography.bodyMedium, color = PlannerMuted)
                 }
             }
@@ -593,9 +441,9 @@ fun HelpScreen(language: String) {
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Backup Cifrado (.wfpbackup v2)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PlannerEmerald)
+                    Text(stringResource(R.string.help_backup_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PlannerEmerald)
                     Text(
-                        "Seus backups são protegidos com PBKDF2-HMAC-SHA256 (600 mil iterações) e AES-256-GCM. Antes de qualquer restauração, o aplicativo salva automaticamente uma cópia de reversão no Android Keystore.",
+                        stringResource(R.string.help_backup_body),
                         style = MaterialTheme.typography.bodyMedium,
                         color = PlannerMuted,
                     )
@@ -612,24 +460,7 @@ fun AuditScreen(audits: List<PlannerAudit>, records: List<PlannerRecord>, langua
         if (audits.isEmpty()) item { Text(localized(R.string.empty, language)) }
         items(audits.size) { index ->
             val audit = audits[index]
-            val label = when (audit.action) {
-                "SAVE" -> localized(R.string.audit_save, language)
-                "DELETE" -> localized(R.string.audit_delete, language)
-                "STATUS" -> localized(R.string.audit_status, language)
-                "MARK_PAID" -> localized(R.string.audit_paid, language)
-                "ADD_FILE" -> localized(R.string.audit_file, language)
-                "IMPORT_GUESTS" -> "Importação de lista de convidados"
-                "SEED_TASK_TEMPLATES" -> "Modelos de tarefas adicionados"
-                "CREATE_INSTALLMENTS" -> "Parcelamento financeiro gerado"
-                "SETTING" -> "Configuração do evento atualizada"
-                "CONVERT_TO_FINANCE" -> "Presente convertido em receita/caixa"
-                "ASSIGN_TABLE" -> "Convidado alocado em mesa"
-                "SEED_DEMO" -> "Dados de demonstração (Seed) carregados"
-                "CHECK_IN" -> "Check-in de convidado no evento"
-                "GROUP_RSVP" -> "RSVP do grupo atualizado"
-                "CONFIRM_INVITE" -> "Envio de convite confirmado"
-                else -> audit.action.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
-            }
+            val label = auditLabel(audit.action, language)
             val recordTitle = names[audit.recordId].orEmpty()
             Card(
                 colors = CardDefaults.cardColors(containerColor = PlannerSurface),
@@ -648,5 +479,37 @@ fun AuditScreen(audits: List<PlannerAudit>, records: List<PlannerRecord>, langua
                 }
             }
         }
+    }
+}
+
+@Composable
+fun auditLabel(action: String, language: String): String {
+    return when (action) {
+        "SAVE" -> localized(R.string.audit_save, language)
+        "DELETE" -> localized(R.string.audit_delete, language)
+        "STATUS" -> localized(R.string.audit_status, language)
+        "MARK_PAID" -> localized(R.string.audit_paid, language)
+        "UNDO_PAID" -> stringResource(R.string.audit_undo_paid)
+        "GIFT_THANKED" -> stringResource(R.string.audit_gift_thanked)
+        "SIGN_CONTRACT" -> stringResource(R.string.audit_contract_signed)
+        "GIFT_UNTHANKED" -> stringResource(R.string.audit_gift_unthanked)
+        "GROUP_MEMBERS" -> stringResource(R.string.audit_group_members)
+        "CHECK_IN_UNDONE" -> stringResource(R.string.audit_check_in_undone)
+        "CREATE_SPLIT_PAYMENT" -> stringResource(R.string.audit_split_payment)
+        "ADD_FILE" -> localized(R.string.audit_file, language)
+        "IMPORT_GUESTS" -> localized(R.string.audit_import, language)
+        "SEED_TASK_TEMPLATES" -> stringResource(R.string.audit_task_templates)
+        "CREATE_INSTALLMENTS" -> stringResource(R.string.audit_installments)
+        "SETTING" -> stringResource(R.string.audit_setting)
+        "CONVERT_TO_FINANCE" -> stringResource(R.string.audit_gift_posted)
+        "ASSIGN_TABLE" -> stringResource(R.string.audit_assign_table)
+        "SEED_DEMO" -> stringResource(R.string.audit_demo)
+        "CHECK_IN" -> stringResource(R.string.audit_check_in)
+        "GROUP_RSVP" -> stringResource(R.string.audit_group_rsvp)
+        "UNDO" -> stringResource(R.string.audit_undo)
+        "RESTORE" -> stringResource(R.string.audit_restore)
+        "CONFIRM_SENT", "CONFIRM_INVITE" -> localized(R.string.audit_invite_sent, language)
+        "SEED_VENUE_CHECKLIST" -> localized(R.string.audit_venue_checklist, language)
+        else -> action.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
     }
 }

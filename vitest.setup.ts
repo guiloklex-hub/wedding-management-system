@@ -2,7 +2,7 @@ import { afterEach, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { mockDeep, mockReset } from "vitest-mock-extended";
-import type { PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "./src/generated/prisma/client";
 import type { Locale } from "./src/i18n/config";
 
 vi.mock("@/lib/prisma", () => ({

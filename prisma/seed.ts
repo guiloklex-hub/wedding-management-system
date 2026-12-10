@@ -1,8 +1,12 @@
 import 'dotenv/config'
-import { PrismaClient } from '@prisma/client'
+import { PrismaLibSql } from '@prisma/adapter-libsql'
+import { PrismaClient } from '../src/generated/prisma/client'
+import { databaseUrl } from '../src/lib/database-url'
 import bcrypt from 'bcryptjs'
 
-const prisma = new PrismaClient()
+const prisma = new PrismaClient({
+  adapter: new PrismaLibSql({ url: databaseUrl() }, { timestampFormat: 'unixepoch-ms' }),
+})
 
 async function main() {
   const migrated = await prisma.user.updateMany({

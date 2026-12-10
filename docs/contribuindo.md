@@ -56,7 +56,7 @@ npm run dev
   retornos públicos). Use `unknown` + narrow se realmente precisa.
 - Prefira tipos derivados do Prisma:
   ```typescript
-  import type { Vendor } from "@prisma/client";
+  import type { Vendor } from "@/generated/prisma/client";
   ```
 
 ### Server Components vs Client Components

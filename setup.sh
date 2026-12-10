@@ -110,7 +110,7 @@ fi
 
 # 5. Prisma — gera client e aplica schema sem dropar dados
 info "Sincronizando banco (prisma db push)..."
-npx prisma db push --skip-generate
+npx prisma db push
 ok "Schema aplicado."
 
 info "Gerando Prisma Client..."

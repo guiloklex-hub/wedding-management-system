@@ -112,7 +112,7 @@ Abra <http://localhost:3005> no navegador.
 |---|---|
 | Framework | [Next.js 16](https://nextjs.org/) (App Router, Server Components) |
 | UI | [React 19](https://react.dev/) + [Tailwind CSS 4](https://tailwindcss.com/) |
-| Banco | [SQLite](https://sqlite.org/) + [Prisma 6](https://www.prisma.io/) |
+| Banco | [SQLite](https://sqlite.org/) + [Prisma 7](https://www.prisma.io/) |
 | Auth | [Auth.js v5](https://authjs.dev/) + TOTP 2FA |
 | Email | [Nodemailer](https://nodemailer.com/) |
 | WhatsApp | [Baileys](https://github.com/WhiskeySockets/Baileys) |

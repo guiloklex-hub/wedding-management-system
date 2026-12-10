@@ -5,6 +5,7 @@ import path from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { projectWeb, readWebTables } from "./portable-projection";
 import type { MobileRecord } from "./portable-projection";
+import { databasePath } from "./database-url";
 import { sha256File, sqliteSchemaHash, writePortableFile, type PortableEntry, type PortableManifest } from "./portable-format";
 
 export function preserveAndroidFields(projected: MobileRecord, prior: MobileRecord): MobileRecord {
@@ -40,12 +41,7 @@ export function preserveAndroidFields(projected: MobileRecord, prior: MobileReco
   return result;
 }
 
-export function databasePath(): string {
-  const url = process.env.DATABASE_URL;
-  if (!url?.startsWith("file:")) throw new Error("DATABASE_URL deve apontar para SQLite local");
-  const name = decodeURIComponent(url.slice(5).split("?")[0]);
-  return path.resolve(path.isAbsolute(name) ? "/" : path.join(process.cwd(), "prisma"), name);
-}
+export { databasePath };
 
 async function inventoryUploads(root: string): Promise<{ entries: PortableEntry[]; hashes: PortableManifest["uploads"] }> {
   const entries: PortableEntry[] = [];

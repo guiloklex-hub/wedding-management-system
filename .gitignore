@@ -94,3 +94,6 @@ backups/
 # Operational specs
 docs/goal-invitations-module-reviewed.md
 temp/*
+
+# prisma client (gerado por `prisma generate`)
+/src/generated/

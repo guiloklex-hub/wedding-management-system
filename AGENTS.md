@@ -60,7 +60,7 @@ Stack:
 | Framework | Next.js (App Router) | 16.3 |
 | UI | React | 19.2 |
 | Estilo | Tailwind CSS | 4 |
-| Banco | SQLite + Prisma | Prisma 6 |
+| Banco | SQLite + Prisma (adaptador libSQL) | Prisma 7 |
 | Auth | Auth.js v5 (beta) | 5.0.0-beta.32 |
 | 2FA | otplib (TOTP) | 13 |
 | Email | Nodemailer | 10 |
@@ -178,9 +178,18 @@ Convenções:
 - **Sempre** importe `prisma` de `@/lib/prisma` (singleton).
 - **Após alterar schema:**
   ```bash
-  npx prisma db push --skip-generate
+  npx prisma db push
   npx prisma generate
   ```
+  No Prisma 7 o `db push` não regera mais o client sozinho (a flag
+  `--skip-generate` deixou de existir).
+- **Prisma 7:** o client é gerado em `src/generated/prisma` (gitignored) —
+  importe tipos de `@/generated/prisma/client`, não de `@prisma/client`.
+  A conexão usa `@prisma/adapter-libsql` com `timestampFormat: "unixepoch-ms"`
+  para manter as datas como inteiros em ms (formato dos bancos criados no
+  Prisma 6). A URL do banco é lida em [prisma.config.ts](prisma.config.ts) e
+  resolvida por [src/lib/database-url.ts](src/lib/database-url.ts):
+  `file:./dev.db` continua apontando para `prisma/dev.db`.
 - **Não use `prisma migrate dev`** — fluxo é schema-first. Mudanças
   destrutivas exigem aviso no PR e backup antes de aplicar.
 - **Seed idempotente** ([prisma/seed.ts](prisma/seed.ts)) — verifica
@@ -290,7 +299,7 @@ Todo body/form **deve** ser validado com Zod com limites explícitos:
 
 - **Strict mode.** Corrija erros de tipo antes de declarar tarefa pronta.
 - **Proibido `any`** em contratos públicos. Use `unknown` + narrow ou
-  tipos derivados do Prisma (`import type { Vendor } from "@prisma/client"`).
+  tipos derivados do Prisma (`import type { Vendor } from "@/generated/prisma/client"`).
 - Imports: alias `@/` → `src/`. Ordem: libs externas → libs internas →
   relativos.
 

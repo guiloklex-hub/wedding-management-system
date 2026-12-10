@@ -82,7 +82,7 @@
       "nodemailer": "$nodemailer"
     },
     "@whiskeysockets/baileys": {
-      "link-preview-js": "^4.0.4"
+      "link-preview-js": "^5.0.0"
     },
     "@prisma/config": {
       "deepmerge-ts": "^8.0.2"

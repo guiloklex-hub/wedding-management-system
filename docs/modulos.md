@@ -15,7 +15,8 @@ comportamentos principais.
   vencimentos (30 dias).
 - **Próximas ações:** card no topo (`ActionStreamCard`) com a lista priorizada
   de itens acionáveis — pagamentos atrasados/a vencer, tarefas atrasadas/no
-  prazo, contratos a expirar, RSVP sem resposta e agradecimentos pendentes.
+  prazo, contratos ainda não assinados (rascunho, enviado ou em negociação)
+  que expiram em até 30 dias, RSVP sem resposta e agradecimentos pendentes.
   Cada linha leva direto à tela da ação. A priorização (atrasados primeiro) e o
   ordenamento são do helper puro [src/lib/action-stream.ts](../src/lib/action-stream.ts)
   (`aggregateActionStream`); itens financeiros só aparecem para quem tem
@@ -189,6 +190,19 @@ comportamentos principais.
 - Prioridade: `MUST_HAVE` / `NICE_TO_HAVE`.
 - Status: `TO_BUY` / `BOUGHT`.
 - `estimatedPrice` vs `actualPrice`, com link e loja.
+
+---
+
+## 📣 Comunicações (`/dashboard/communications`)
+
+Hub com abas que reúne os envios aos convidados (detalhes em
+[comunicacoes.md](comunicacoes.md)):
+
+- **Save the Date** — anúncio da data para todos ([save-the-date.md](save-the-date.md)).
+- **Convites Oficiais** — convite formal com PIN e RSVP ([invitations.md](invitations.md)).
+- **Avisos** — mensagens livres (sem tags obrigatórias) com público filtrado por
+  status de RSVP, tags, lado e padrinhos, ajuste manual por família, canal
+  escolhido por aviso, histórico com rascunhos e relatório de entrega.
 
 ---
 

@@ -10,6 +10,7 @@ import {
   Gift,
   Lock,
   Mail,
+  Megaphone,
   MessageSquare,
   PiggyBank,
   Plane,
@@ -235,7 +236,10 @@ export const HELP_ARTICLES: HelpArticle[] = [
       { title: "Clique e resolva", body: "Cada item leva direto à tela certa (pagamentos, tarefas, convidados, presentes, fornecedores)." },
       { title: "Ordem por urgência", body: "Itens atrasados aparecem no topo. Mostra até 10 e indica '+N ações' quando há mais. Some quando estiver tudo em dia." },
     ],
-    tips: ["Itens financeiros (pagamentos/contratos) só aparecem para quem tem permissão de finanças."],
+    tips: [
+      "Itens financeiros (pagamentos/contratos) só aparecem para quem tem permissão de finanças.",
+      "Contratos assinados (digital ou físico) ou cancelados não entram na lista, mesmo perto da validade.",
+    ],
   },
   {
     id: "add-team-members",
@@ -563,7 +567,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     steps: [
       {
         title: "Monte o conteúdo",
-        body: "Em Save the Date, suba a arte (PNG, JPG, WEBP ou PDF, até 10 MB), preencha o Site dos noivos e a Lista de presentes (opcionais — links externos como Wedy) e escreva a mensagem.",
+        body: "Em Comunicações › Save the Date, suba a arte (PNG, JPG, WEBP ou PDF, até 10 MB), preencha o Site dos noivos e a Lista de presentes (opcionais — links externos como Wedy) e escreva a mensagem.",
       },
       {
         title: "Use as variáveis",
@@ -592,6 +596,32 @@ export const HELP_ARTICLES: HelpArticle[] = [
       "Defina a data e os nomes do casal (no onboarding) antes de enviar.",
       "Envios disparam mensagens reais — use sempre o teste primeiro.",
       "Telefone fora do formato (sem DDD/DDI ou com poucos dígitos) aparece na pré-lista como 'Telefone inválido' e não envia por WhatsApp — confira a coluna de status antes de disparar.",
+    ],
+  },
+  {
+    id: "announcements",
+    title: "Enviar avisos só para quem você escolher",
+    category: "communications",
+    keywords: ["aviso", "avisos", "lembrete", "comunicado", "confirmados", "mensagem", "whatsapp", "email", "comunicações"],
+    icon: Megaphone,
+    summary:
+      "Mande lembretes e informações com texto livre — sem tags obrigatórias — escolhendo quem recebe, por exemplo só os convidados confirmados.",
+    steps: [
+      { title: "Crie um aviso", body: "Menu lateral › Comunicações › aba Avisos › 'Novo aviso'. Cada aviso fica salvo como rascunho até você enviar." },
+      { title: "Escreva a mensagem", body: "Dê um título (vira o assunto do e-mail) e escreva o texto. Tags como {convidados}, {data} ou {local} são opcionais; tags desconhecidas são enviadas como texto e o editor avisa." },
+      { title: "Escolha quem recebe", body: "Por padrão só os Confirmados. Combine com tags (incluir ou excluir), lado (noivo/noiva/ambos) e padrinhos. Na pré-lista, desmarque famílias específicas se quiser." },
+      { title: "Escolha o canal", body: "WhatsApp com e-mail de reserva (padrão), somente WhatsApp ou somente e-mail. Quem não tem o contato necessário aparece como ignorado na pré-lista." },
+      { title: "Teste e envie", body: "Envie um teste para você, confira a prévia e clique em 'Enviar'. O relatório mostra o andamento, permite reenviar falhas, cancelar, exportar CSV e duplicar o aviso." },
+    ],
+    tips: [
+      "Famílias recebem uma única mensagem no contato do grupo, citando só os integrantes que batem com o filtro — mesmo que o dono do contato não bata.",
+      "Use 'Duplicar' para reaproveitar um aviso enviado como modelo; o arquivo anexado vem junto.",
+      "Para lembrar quem ainda não respondeu, selecione Pendentes e use {link-rsvp} na mensagem.",
+    ],
+    warnings: [
+      "Depois de iniciado, o aviso não pode ser editado.",
+      "Os envios seguem uma fila única: se um Save the Date ou convite estiver em andamento, o aviso espera terminar.",
+      "Somente o casal ou o admin podem disparar o envio; o cerimonial pode preparar rascunhos e testar.",
     ],
   },
   {
@@ -742,11 +772,13 @@ export const HELP_ARTICLES: HelpArticle[] = [
     summary: "O .wfpbackup v2 cifrado inclui SQLite, anexos, artes e todos os arquivos de uploads/.",
     steps: [
       { title: "Exporte na instalação ativa", body: "Em Ajustes → Backup completo, confirme a senha da conta e crie uma senha de arquivo com ao menos 12 caracteres. No Android, confirme a biometria ou credencial do aparelho." },
-      { title: "Leve o arquivo manualmente", body: "Na outra instalação, selecione o .wfpbackup, informe a senha de arquivo e verifique a prévia de tabelas, arquivos, mudanças e bloqueios." },
-      { title: "Substitua somente depois da conferência", body: "A restauração guarda automaticamente uma cópia de reversão do destino. Use web e Android um de cada vez." },
+      { title: "Leve o arquivo manualmente", body: "Na outra instalação, selecione o .wfpbackup, informe a senha de arquivo e verifique a prévia de tabelas, arquivos, contratos, PDFs de contrato, mudanças e bloqueios. O Android recusa o arquivo se algum contrato ou PDF do SQLite web não estiver na representação móvel." },
+      { title: "Substitua somente depois da conferência", body: "A restauração guarda automaticamente uma cópia de reversão do destino. Use web e Android um de cada vez. Se a prévia avisar que registros alterados no web depois da exportação serão substituídos, exporte um backup do web antes de continuar." },
     ],
     warnings: [
       "Sem a senha do arquivo, não há recuperação. O pacote inclui contas e 2FA web; proteja-o como segredo.",
+      "Backups do Android a partir da v1.1.1 também levam ao web os campos detalhados (lado e perfil do convidado, forma de pagamento, multa e juros, prioridade da tarefa, cláusulas do contrato, detalhes do local, cômodo do enxoval). Backups de versões anteriores só atualizam os campos básicos.",
+      "Um backup do Android sem cópia do banco web apaga os dados atuais do web antes da importação; a prévia avisa quando isso acontece.",
       "O backup não inclui .env nem .whatsapp-auth. Links públicos antigos de RSVP dependem do servidor web.",
       "Dados criados no Android sem campos obrigatórios web bloqueiam a transferência; a prévia mostra o que completar.",
     ],
@@ -1131,7 +1163,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     summary:
       "Configure e envie os convites oficiais com proteção por PIN de 4 dígitos para cada convidado ou família.",
     steps: [
-      { title: "Acesse Convites Oficiais", body: "Menu lateral › Pessoas & Negócios › Convites Oficiais (/dashboard/invitations)." },
+      { title: "Acesse Convites Oficiais", body: "Menu lateral › Comunicações › aba Convites Oficiais (/dashboard/communications/invitations)." },
       { title: "Configure a mensagem e arte", body: "Escreva a mensagem personalizada usando merge tags ({pin}, {link-rsvp}, {data-limite}, {nomes}, {convidados}, {data}, {local}). Se desejar, faça upload do arquivo de arte (imagem ou PDF de até 10 MB)." },
       { title: "Envie um teste", body: "Use a coluna 'Envio de Teste' para receber uma cópia do convite com PIN simulado no seu WhatsApp ou e-mail." },
       { title: "Verifique a pré-lista", body: "Abra a aba 'Destinatários' para conferir quem possui PIN gerado e quais contatos estão prontos." },
@@ -1141,6 +1173,21 @@ export const HELP_ARTICLES: HelpArticle[] = [
       "Convidados sem PIN (atenção sem PIN) são automaticamente pulados para evitar envio de link bloqueado.",
       "Se o servidor reiniciar durante o envio, a transmissão retoma com segurança e solicita confirmação para reenvio de estados desconhecidos.",
     ],
+  },
+  {
+    id: "android-parity",
+    title: "Usar detalhes e anexos no Android",
+    category: "getting-started",
+    keywords: ["android", "mobile", "desbloqueio", "biometria", "pin", "fornecedor", "contrato", "pdf", "anexo", "whatsapp", "relatórios"],
+    icon: FileText,
+    summary: "Encontre os detalhes de fornecedores e locais e compartilhe convites com anexo no aplicativo Android.",
+    steps: [
+      { title: "Desbloqueie o aplicativo", body: "A nova tela ilustrada mantém o texto em um cartão legível. Use a digital ou o PIN do aparelho para entrar; seus dados continuam guardados no próprio celular." },
+      { title: "Abra um fornecedor ou local", body: "Toque no cartão para ver contatos, contratos, cláusulas, observações, anexos e itens relacionados. As datas de contratos importadas do backup web são exibidas como datas. Os PDFs incluem versões anteriores arquivadas e mostram seu número de versão; toque em um arquivo para abrir ou salvar uma cópia." },
+      { title: "Envie um convite com anexo", body: "Adicione o arquivo ao modelo de Convite ou Save the Date, escolha o anexo e o convidado e toque em WhatsApp. Se o convidado não tiver telefone cadastrado, use Compartilhar com anexo e escolha o WhatsApp. Confira o destinatário antes de enviar." },
+      { title: "Confira os relatórios", body: "No Android, abra Mais › Relatórios para ver os resumos locais. As visualizações da web ainda contêm filtros e gráficos adicionais." },
+    ],
+    warnings: ["Abrir o WhatsApp não confirma a entrega. Marque o convite como enviado somente depois de conferir o envio."],
   },
 ];
 

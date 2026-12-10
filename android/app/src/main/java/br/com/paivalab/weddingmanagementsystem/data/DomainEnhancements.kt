@@ -1,5 +1,6 @@
 package br.com.paivalab.weddingmanagementsystem.data
 
+import br.com.paivalab.weddingmanagementsystem.R
 import java.text.Normalizer
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -261,20 +262,14 @@ object QrCodeMatrix {
 }
 
 internal object ExtraJsonParser {
-    fun optDouble(json: String, key: String, default: Double = 0.0): Double {
-        val m = Regex("\"$key\"\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)").find(json)
-        return m?.groupValues?.get(1)?.toDoubleOrNull() ?: default
-    }
+    fun optDouble(json: String, key: String, default: Double = 0.0): Double =
+        ExtraFields.double(ExtraFields.parse(json), key) ?: default
 
-    fun optBoolean(json: String, key: String, default: Boolean = false): Boolean {
-        val m = Regex("\"$key\"\\s*:\\s*(true|false)", RegexOption.IGNORE_CASE).find(json)
-        return m?.groupValues?.get(1)?.lowercase(Locale.ROOT)?.toBooleanStrictOrNull() ?: default
-    }
+    fun optBoolean(json: String, key: String, default: Boolean = false): Boolean =
+        ExtraFields.bool(ExtraFields.parse(json), key, default)
 
-    fun optString(json: String, key: String, default: String = ""): String {
-        val m = Regex("\"$key\"\\s*:\\s*\"([^\"]*)\"").find(json)
-        return m?.groupValues?.get(1) ?: default
-    }
+    fun optString(json: String, key: String, default: String = ""): String =
+        ExtraFields.text(ExtraFields.parse(json), key, default)
 }
 
 data class PaymentAdjustmentResult(
@@ -313,15 +308,26 @@ object PaymentAdjustment {
     }
 }
 
+/**
+ * Alerta do radar. Os textos são recursos (`R.plurals` quando `quantity` não é nulo)
+ * para a interface traduzir; `formatMoney` já entra formatado nos argumentos.
+ */
 data class RiskAlertItem(
     val id: String,
     val severity: String, // "HIGH" or "MEDIUM"
-    val title: String,
-    val body: String,
+    val title: Int,
+    val titleArgs: List<Any> = emptyList(),
+    val body: Int,
+    val bodyArgs: List<Any> = emptyList(),
     val targetSection: String,
+    val titleQuantity: Int? = null,
+    val bodyQuantity: Int? = null,
 )
 
+/** Port de `src/lib/reports/risk-radar.ts`: mesmas regras, limites e severidades. */
 object RiskRadar {
+    private fun day(value: String?): LocalDate? = value?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
     fun compute(
         activeRecords: List<PlannerRecord>,
         cashflow: List<MonthlyCashflow>,
@@ -330,107 +336,127 @@ object RiskRadar {
         today: LocalDate = LocalDate.now(),
     ): List<RiskAlertItem> {
         val alerts = mutableListOf<RiskAlertItem>()
-        val vendorsById = activeRecords.filter { it.kind == Kinds.VENDOR }.associateBy { it.id }
+        val vendors = activeRecords.filter { it.kind == Kinds.VENDOR }
+        val vendorsById = vendors.associateBy { it.id }
 
-        // 1. Overdue payments
         val overduePayments = activeRecords.filter {
-            it.kind == Kinds.PAYMENT && it.status != "PAID" &&
-                it.date?.let { d -> runCatching { LocalDate.parse(d).isBefore(today) }.getOrDefault(false) } == true
+            it.kind == Kinds.PAYMENT && it.status != "PAID" && day(it.date)?.isBefore(today) == true
         }
         if (overduePayments.isNotEmpty()) {
-            val totalAdjusted = overduePayments.sumOf { PaymentAdjustment.compute(it, today).adjustedCents }
+            val total = overduePayments.sumOf { it.amountCents ?: 0L }
             alerts.add(
                 RiskAlertItem(
                     id = "overdue-payments",
                     severity = "HIGH",
-                    title = "${overduePayments.size} pagamento(s) vencido(s)",
-                    body = "Total corrigido de ${formatMoney(totalAdjusted)}. Toque para regularizar.",
+                    title = R.plurals.risk_overdue_payments,
+                    titleArgs = listOf(overduePayments.size),
+                    titleQuantity = overduePayments.size,
+                    body = R.string.risk_overdue_payments_body,
+                    bodyArgs = listOf(formatMoney(total)),
                     targetSection = Kinds.PAYMENT,
                 ),
             )
         }
 
-        // 2. Negative cashflow projection
-        val firstNegative = cashflow.firstOrNull { it.negative }
-        if (firstNegative != null) {
+        cashflow.firstOrNull { it.negative }?.let { negative ->
             alerts.add(
                 RiskAlertItem(
                     id = "negative-cashflow",
                     severity = "HIGH",
-                    title = "Projeção de caixa negativa (${firstNegative.month})",
-                    body = "Saldo projetado fecha em ${formatMoney(firstNegative.endingCents)}. Revise entradas e parcelas.",
+                    title = R.string.risk_negative_cashflow,
+                    body = R.string.risk_negative_cashflow_body,
+                    bodyArgs = listOf(negative.month.toString(), formatMoney(negative.endingCents)),
                     targetSection = "insights",
                 ),
             )
         }
 
-        // 3. Unsigned contracts expiring within 90 days
-        activeRecords.filter { it.kind == Kinds.CONTRACT && it.status == "DRAFT" }.forEach { contract ->
-            val expDate = contract.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            if (expDate != null) {
-                val daysLeft = ChronoUnit.DAYS.between(today, expDate)
-                if (daysLeft <= 90L) {
-                    val vendorName = contract.parentId?.let { vendorsById[it]?.title } ?: contract.title
-                    alerts.add(
-                        RiskAlertItem(
-                            id = "contract-${contract.id}",
-                            severity = if (daysLeft <= 30L) "HIGH" else "MEDIUM",
-                            title = "Minuta pendente: $vendorName",
-                            body = if (daysLeft < 0) "Prazo venceu há ${-daysLeft} dia(s) sem assinatura." else "Vence em $daysLeft dia(s) com status Minuta.",
-                            targetSection = Kinds.CONTRACT,
-                        ),
-                    )
-                }
+        val limit = today.plusDays(90)
+        activeRecords.filter { it.kind == Kinds.CONTRACT && it.status in setOf("DRAFT", "SENT", "NEGOTIATING") }
+            .forEach { contract ->
+                val expires = ExtraFields.day(ExtraFields.parse(contract.extraJson), "expiresAt") ?: return@forEach
+                if (expires.isAfter(limit)) return@forEach
+                val daysLeft = ChronoUnit.DAYS.between(today, expires)
+                val vendorName = contract.parentId?.let { vendorsById[it]?.title } ?: contract.title
+                alerts.add(
+                    RiskAlertItem(
+                        id = "contract-${contract.id}",
+                        severity = if (daysLeft <= 30L) "HIGH" else "MEDIUM",
+                        title = R.string.risk_contract_unsigned,
+                        titleArgs = listOf(vendorName),
+                        body = R.plurals.risk_contract_unsigned_body,
+                        bodyArgs = listOf(daysLeft.toInt()),
+                        bodyQuantity = daysLeft.toInt(),
+                        targetSection = Kinds.CONTRACT,
+                    ),
+                )
+            }
+
+        val budgetsByVendor = activeRecords.filter { it.kind == Kinds.BUDGET && it.parentId != null }.groupBy { it.parentId }
+        vendors.forEach { vendor ->
+            val items = budgetsByVendor[vendor.id].orEmpty()
+            val estimated = items.sumOf { it.estimatedCents ?: 0L }
+            val actual = items.sumOf { it.amountCents ?: it.estimatedCents ?: 0L }
+            if (estimated > 0L && actual * 100 > estimated * 115) {
+                val overPct = (((actual - estimated).toDouble() / estimated) * 100.0).roundToLong()
+                alerts.add(
+                    RiskAlertItem(
+                        id = "vendor-creep-${vendor.id}",
+                        severity = if (actual * 100 > estimated * 130) "HIGH" else "MEDIUM",
+                        title = R.string.risk_vendor_creep,
+                        titleArgs = listOf(vendor.title),
+                        body = R.string.risk_vendor_creep_body,
+                        bodyArgs = listOf(formatMoney(actual), formatMoney(estimated), overPct.toInt()),
+                        targetSection = Kinds.VENDOR,
+                    ),
+                )
             }
         }
 
-        // 4. Budget creep per item / vendor (> 5% or > 15%)
-        activeRecords.filter { it.kind == Kinds.BUDGET }.forEach { budget ->
-            val est = budget.estimatedCents ?: 0L
-            val real = budget.amountCents ?: 0L
-            if (est > 0L && real > est) {
-                val overPct = (((real - est).toDouble() / est) * 100.0).roundToLong()
-                if (overPct >= 5L) {
-                    alerts.add(
-                        RiskAlertItem(
-                            id = "budget-creep-${budget.id}",
-                            severity = if (overPct >= 15L) "HIGH" else "MEDIUM",
-                            title = "Acima do previsto: ${budget.title} (+$overPct%)",
-                            body = "Real ${formatMoney(real)} vs estimado ${formatMoney(est)} (+${formatMoney(real - est)}).",
-                            targetSection = Kinds.BUDGET,
-                        ),
-                    )
-                }
-            }
+        fun lateTasks(priority: String) = activeRecords.filter {
+            it.kind == Kinds.TASK && it.status != "DONE" && day(it.date)?.isBefore(today) == true &&
+                ExtraFields.text(ExtraFields.parse(it.extraJson), "priority") == priority
         }
-
-        // 5. Overdue urgent / high tasks
-        val overdueTasks = activeRecords.filter {
-            it.kind == Kinds.TASK && it.status != "DONE" &&
-                it.date?.let { d -> runCatching { LocalDate.parse(d).isBefore(today) }.getOrDefault(false) } == true
-        }
-        if (overdueTasks.isNotEmpty()) {
+        lateTasks("URGENT").takeIf { it.isNotEmpty() }?.let { tasks ->
             alerts.add(
                 RiskAlertItem(
-                    id = "overdue-tasks",
+                    id = "urgent-tasks-late",
                     severity = "HIGH",
-                    title = "${overdueTasks.size} tarefa(s) com prazo vencido",
-                    body = overdueTasks.take(2).joinToString(" · ") { it.title },
+                    title = R.plurals.risk_urgent_tasks,
+                    titleArgs = listOf(tasks.size),
+                    titleQuantity = tasks.size,
+                    body = R.string.risk_task_list,
+                    bodyArgs = listOf(tasks.take(3).joinToString(" · ") { it.title }),
+                    targetSection = Kinds.TASK,
+                ),
+            )
+        }
+        lateTasks("HIGH").takeIf { it.isNotEmpty() }?.let { tasks ->
+            alerts.add(
+                RiskAlertItem(
+                    id = "high-tasks-late",
+                    severity = "MEDIUM",
+                    title = R.plurals.risk_high_tasks,
+                    titleArgs = listOf(tasks.size),
+                    titleQuantity = tasks.size,
+                    body = R.string.risk_task_list,
+                    bodyArgs = listOf(tasks.take(3).joinToString(" · ") { it.title }),
                     targetSection = Kinds.TASK,
                 ),
             )
         }
 
-        // 6. Vendors not finalized near event
-        if (daysToEvent != null && daysToEvent <= 60L) {
-            val pendingVendors = activeRecords.filter { it.kind == Kinds.VENDOR && it.status != "FINALIZED" }
-            if (pendingVendors.isNotEmpty()) {
+        if (daysToEvent != null && daysToEvent <= 30L) {
+            val pendingFinalize = vendors.filter { it.status == "CONTRACTED" }
+            if (pendingFinalize.isNotEmpty()) {
                 alerts.add(
                     RiskAlertItem(
-                        id = "vendors-pending",
+                        id = "vendors-not-finalized",
                         severity = "MEDIUM",
-                        title = "${pendingVendors.size} fornecedor(es) ainda não finalizado(s)",
-                        body = "Confirme entregáveis e alinhamento final para o Grande Dia.",
+                        title = R.plurals.risk_vendors_not_finalized,
+                        titleArgs = listOf(pendingFinalize.size),
+                        titleQuantity = pendingFinalize.size,
+                        body = R.string.risk_vendors_not_finalized_body,
                         targetSection = Kinds.VENDOR,
                     ),
                 )

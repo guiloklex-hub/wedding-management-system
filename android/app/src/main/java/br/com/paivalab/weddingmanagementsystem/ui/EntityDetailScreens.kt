@@ -18,13 +18,26 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.dp
 import br.com.paivalab.weddingmanagementsystem.R
+import br.com.paivalab.weddingmanagementsystem.data.ContractRules
+import br.com.paivalab.weddingmanagementsystem.data.ExtraFields
 import br.com.paivalab.weddingmanagementsystem.data.Kinds
 import br.com.paivalab.weddingmanagementsystem.data.PlannerFile
 import br.com.paivalab.weddingmanagementsystem.data.PlannerRecord
+import br.com.paivalab.weddingmanagementsystem.data.VendorCategories
+import br.com.paivalab.weddingmanagementsystem.data.VenueChecklist
 import org.json.JSONObject
 
 private fun fields(record: PlannerRecord): JSONObject =
@@ -42,8 +55,11 @@ private fun DetailSection(title: String, onAdd: (() -> Unit)? = null, content: @
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                if (onAdd != null) TextButton(onClick = onAdd) { Text("+") }
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() })
+                if (onAdd != null) IconButton(onClick = onAdd) {
+                    Icon(Icons.Default.Add, stringResource(R.string.add_to_section, title), tint = PlannerRose)
+                }
             }
             content()
         }
@@ -63,7 +79,7 @@ private fun DetailValue(label: String, value: String) {
 @Composable
 private fun FileActions(file: PlannerFile, language: String, onOpen: (PlannerFile) -> Unit, onExport: (PlannerFile) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text("📎 ${file.fileName}" + (if (file.kind == "CONTRACT") " · v${file.version}" else "") +
+        Text(file.fileName + (if (file.kind == "CONTRACT") " · v${file.version}" else " · ${stringResource(attachmentKindLabel(file.kind))}") +
             (if (file.deletedAt != null) " · ${localized(R.string.archived_version, language)}" else ""),
             modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
         TextButton(onClick = { onOpen(file) }) { Text(localized(R.string.open_file, language)) }
@@ -88,10 +104,12 @@ fun VendorDetailScreen(
     onDial: (String) -> Unit,
     onWhatsApp: (PlannerRecord) -> Unit,
     onOpenLink: (String) -> Unit,
+    onChangeStatus: (PlannerRecord) -> Unit = {},
+    onSignContract: (PlannerRecord) -> Unit = {},
 ) {
     val vendorFields = fields(vendor)
     val contacts = records.filter { it.kind == Kinds.CONTACT && it.parentId == vendor.id }
-        .sortedByDescending { fields(it).optBoolean("isPrimary") }
+        .sortedByDescending { ExtraFields.bool(fields(it), "isPrimary") }
     val notes = records.filter { it.kind == Kinds.VENDOR_NOTE && it.parentId == vendor.id }.sortedByDescending { it.createdAt }
     val contracts = records.filter { it.kind == Kinds.CONTRACT && it.parentId == vendor.id }.sortedByDescending { fields(it).optInt("version", 1) }
     val budgets = records.filter { it.kind == Kinds.BUDGET && it.parentId == vendor.id }
@@ -103,10 +121,18 @@ fun VendorDetailScreen(
     LazyColumn(contentPadding = PaddingValues(16.dp, 10.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             DetailSection(vendor.title) {
+                VendorCategories.key(vendorFields)?.let { InfoBadge(stringResource(categoryLabel(it)), categoryColor(it)) }
                 DetailValue(localized(R.string.category, language), vendor.subtitle)
-                if (vendor.status.isNotBlank()) StatusBadge(vendor.status, language)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (vendor.status.isNotBlank()) StatusBadge(vendor.status, language)
+                    TextButton(onClick = { onChangeStatus(vendor) }) { Text(stringResource(R.string.vendor_status_action)) }
+                }
                 val rating = vendorFields.optInt("rating", 0)
-                if (rating in 1..5) Text("${"★".repeat(rating)}${"☆".repeat(5 - rating)}", color = PlannerChampagne)
+                if (rating in 1..5) {
+                    val ratingDescription = stringResource(R.string.rating_value, rating)
+                    Text("★".repeat(rating) + "☆".repeat(5 - rating), color = PlannerChampagne,
+                        modifier = Modifier.semantics { contentDescription = ratingDescription })
+                }
                 DetailValue(localized(R.string.indicated_by, language), vendorFields.text("indicatedBy"))
                 DetailValue(localized(R.string.tags, language), vendorFields.text("tags"))
                 DetailValue(localized(R.string.notes, language), vendor.notes)
@@ -116,7 +142,7 @@ fun VendorDetailScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { onEdit(vendor) }) { Text(localized(R.string.edit, language)) }
                     if (vendor.phone.isNotBlank()) OutlinedButton(onClick = { onDial(vendor.phone) }) { Text(localized(R.string.call_phone, language)) }
-                    if (vendor.phone.isNotBlank()) OutlinedButton(onClick = { onWhatsApp(vendor) }) { Text("WhatsApp") }
+                    if (vendor.phone.isNotBlank()) OutlinedButton(onClick = { onWhatsApp(vendor) }) { Text(stringResource(R.string.whatsapp)) }
                 }
                 DetailValue(localized(R.string.phone, language), vendor.phone)
                 DetailValue(localized(R.string.email, language), vendor.email)
@@ -134,7 +160,7 @@ fun VendorDetailScreen(
                 if (contacts.isEmpty()) Text(localized(R.string.empty, language), color = PlannerMuted)
                 contacts.forEach { contact ->
                     DetailValue(contact.title, listOf(fields(contact).text("role"), contact.phone, contact.email).filter { it.isNotBlank() }.joinToString(" · "))
-                    if (fields(contact).optBoolean("isPrimary")) Text(localized(R.string.primary_contact, language), color = PlannerChampagne)
+                    if (ExtraFields.bool(fields(contact), "isPrimary")) Text(localized(R.string.primary_contact, language), color = PlannerChampagne)
                     Row {
                         TextButton(onClick = { onEdit(contact) }) { Text(localized(R.string.edit, language)) }
                         if (contact.phone.isNotBlank()) TextButton(onClick = { onDial(contact.phone) }) { Text(localized(R.string.call_phone, language)) }
@@ -176,7 +202,12 @@ fun VendorDetailScreen(
                     DetailValue(localized(R.string.notes, language), contract.notes)
                     Row {
                         TextButton(onClick = { onEdit(contract) }) { Text(localized(R.string.edit, language)) }
-                        TextButton(onClick = { onAttach(contract) }) { Text(localized(R.string.attach_file, language)) }
+                        if (contract.status in ContractRules.unsigned) {
+                            TextButton(onClick = { onSignContract(contract) }) { Text(stringResource(R.string.contract_mark_signed)) }
+                        }
+                        TextButton(onClick = { onAttach(contract) }) {
+                            Text(stringResource(if (contractFiles.any { it.deletedAt == null }) R.string.contract_replace_pdf else R.string.attach_file))
+                        }
                         TextButton(onClick = { onDelete(contract) }) { Text(localized(R.string.delete, language)) }
                     }
                     contractFiles.forEach { FileActions(it, language, onOpenFile, onExportFile) }
@@ -197,7 +228,10 @@ fun VendorDetailScreen(
                     Text(budget.title)
                     DetailValue(localized(R.string.report_estimated, language), localizedCurrency(budget.estimatedCents ?: 0L, currency, language))
                     budget.amountCents?.let { DetailValue(localized(R.string.budget_actual, language), localizedCurrency(it, currency, language)) }
-                    TextButton(onClick = { onEdit(budget) }) { Text(localized(R.string.edit, language)) }
+                    Row {
+                        TextButton(onClick = { onEdit(budget) }) { Text(localized(R.string.edit, language)) }
+                        TextButton(onClick = { onDelete(budget) }) { Text(localized(R.string.delete, language)) }
+                    }
                 }
             }
         }
@@ -212,6 +246,7 @@ fun VendorDetailScreen(
                     Row {
                         TextButton(onClick = { onEdit(payment) }) { Text(localized(R.string.edit, language)) }
                         if (payment.status != "PAID") TextButton(onClick = { onPaid(payment.id) }) { Text(localized(R.string.mark_paid, language)) }
+                        TextButton(onClick = { onDelete(payment) }) { Text(localized(R.string.delete, language)) }
                     }
                     HorizontalDivider(color = PlannerBorder)
                 }
@@ -233,11 +268,13 @@ fun VenueDetailScreen(
     onOpenFile: (PlannerFile) -> Unit,
     onExportFile: (PlannerFile) -> Unit,
     onChecklistStatus: (String, String) -> Unit,
+    onMoveChecklist: (String, Int) -> Unit,
     onSeedChecklist: (String) -> Unit,
     onMaps: (PlannerRecord) -> Unit,
 ) {
     val data = fields(venue)
-    val checks = records.filter { it.kind == Kinds.VENUE_CHECK && it.parentId == venue.id }
+    val checks = records.filter { it.kind == Kinds.VENUE_CHECK && it.parentId == venue.id && it.deletedAt == null }
+        .sortedWith(compareBy<PlannerRecord>(VenueChecklist::sortOrder).thenBy { it.createdAt })
     val venueFiles = files.filter { it.recordId == venue.id }
     LazyColumn(contentPadding = PaddingValues(16.dp, 10.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -246,8 +283,10 @@ fun VenueDetailScreen(
                 DetailValue(localized(R.string.venue_capacity_seated, language), data.text("capacitySeated"))
                 DetailValue(localized(R.string.venue_capacity_standing, language), data.text("capacityStanding"))
                 venue.amountCents?.let { DetailValue(localized(R.string.amount, language), localizedCurrency(it, currency, language)) }
+                DetailValue(localized(R.string.venue_visited_at, language),
+                    venue.date?.let { formatDisplayDate(it, language) } ?: localized(R.string.venue_not_visited, language))
                 DetailValue(localized(R.string.venue_contact_name, language), data.text("contactName"))
-                if (data.optBoolean("isShortlisted")) Text(localized(R.string.venue_shortlisted, language), color = PlannerChampagne)
+                if (ExtraFields.bool(data, "isShortlisted")) Text(localized(R.string.venue_shortlisted, language), color = PlannerChampagne)
                 DetailValue(localized(R.string.venue_pricing, language), data.text("pricingNotes"))
                 DetailValue(localized(R.string.venue_restrictions, language), data.text("restrictions"))
                 DetailValue(localized(R.string.venue_pros, language), data.text("pros"))
@@ -262,15 +301,21 @@ fun VenueDetailScreen(
         }
         item {
             DetailSection(localized(R.string.venue_check, language), { onAddRelated(Kinds.VENUE_CHECK, venue.id) }) {
+                if (checks.isNotEmpty()) {
+                    val done = checks.count { it.status == "DONE" }
+                    Text(stringResource(R.string.venue_checklist_progress, done, checks.size), style = MaterialTheme.typography.labelMedium,
+                        color = PlannerChampagne)
+                    PlannerProgressBar(done.toFloat() / checks.size, PlannerEmerald)
+                }
                 OutlinedButton(onClick = { onSeedChecklist(venue.id) }) { Text(localized(R.string.seed_venue_checklist, language)) }
                 if (checks.isEmpty()) Text(localized(R.string.empty, language), color = PlannerMuted)
-                checks.forEach { check ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(check.title, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { onChecklistStatus(check.id, if (check.status == "DONE") "TODO" else "DONE") }) {
-                            Text(localized(if (check.status == "DONE") R.string.status_done else R.string.status_todo, language))
-                        }
-                    }
+                checks.forEachIndexed { position, check ->
+                    ChecklistItemRow(
+                        item = check, first = position == 0, last = position == checks.lastIndex,
+                        onToggle = { onChecklistStatus(check.id, if (it) "DONE" else "TODO") },
+                        onOpen = { onEdit(check) },
+                        onMove = { onMoveChecklist(check.id, it) },
+                    )
                 }
             }
         }
